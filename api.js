@@ -1,26 +1,48 @@
 // 프론트에서 서버 API를 부르는 함수 모음. script.js에서 import해서 localStorage 대신 쓴다.
+let activeRoomCode = "";
+
 async function request(method, path, body) {
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: {
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(activeRoomCode ? { "X-Room-Code": activeRoomCode } : {}),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (response.status === 204) return null;
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error ?? `요청 실패 (${response.status})`);
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    const error = new Error(data?.error ?? `요청 실패 (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
 export const api = {
+  setRoomCode: (code) => {
+    activeRoomCode = code;
+  },
+  createRoom: () => request("POST", "/rooms"),
+  validateRoom: (code) => request("GET", `/rooms/${encodeURIComponent(code)}`),
   getState: () => request("GET", "/state"),
   extractReceipt: async (file) => {
     const response = await fetch("/api/receipts/extract", {
       method: "POST",
-      headers: { "Content-Type": file.type },
+      headers: {
+        "Content-Type": file.type,
+        ...(activeRoomCode ? { "X-Room-Code": activeRoomCode } : {}),
+      },
       body: file,
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error ?? `요청 실패 (${response.status})`);
+    if (!response.ok) {
+      const error = new Error(data.error ?? `요청 실패 (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
     return data;
   },
   setMembers: (members) => request("PUT", "/members", { members }),
