@@ -113,6 +113,7 @@ function showNotice(message) {
 }
 
 async function refreshState() {
+  if (!activeRoomCode) return;
   const state = await api.getState();
   members = state.members;
   expenseCategories = state.categories ?? [...DEFAULT_EXPENSE_CATEGORIES];
@@ -847,25 +848,20 @@ function render() {
   renderShoppingList();
 }
 
-function generateRoomCode() {
-  const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const values = new Uint32Array(6);
-  if (window.crypto?.getRandomValues) {
-    window.crypto.getRandomValues(values);
-  } else {
-    values.forEach((_, index) => {
-      values[index] = Math.floor(Math.random() * characters.length);
-    });
+async function enterRoom(code) {
+  try {
+    const room = await api.validateRoom(code.toUpperCase());
+    activeRoomCode = room.code;
+    api.setRoomCode(activeRoomCode);
+    localStorage.setItem("moasseum-active-room", activeRoomCode);
+    window.location.hash = "";
+    elements.roomEntryNotice.textContent = "";
+    showFeaturePage();
+    await refreshState();
+    showNotice("");
+  } catch (error) {
+    elements.roomEntryNotice.textContent = error.message;
   }
-  return Array.from(values, (value) => characters[value % characters.length]).join("");
-}
-
-function enterRoom(code) {
-  activeRoomCode = code.toUpperCase();
-  localStorage.setItem("moasseum-active-room", activeRoomCode);
-  window.location.hash = "";
-  elements.roomEntryNotice.textContent = "";
-  showFeaturePage();
 }
 
 function showFeaturePage() {
@@ -1335,11 +1331,19 @@ elements.clearExpenses.addEventListener("click", () => {
   void runApiAction(() => api.clearExpenses());
 });
 
-elements.createRoom.addEventListener("click", () => {
-  const code = generateRoomCode();
-  elements.createdRoomCode.textContent = code;
-  elements.createdRoom.hidden = false;
-  elements.roomEntryNotice.textContent = "새 방 코드가 생성되었습니다.";
+elements.createRoom.addEventListener("click", async () => {
+  elements.createRoom.disabled = true;
+  elements.roomEntryNotice.textContent = "방을 만들고 있습니다.";
+  try {
+    const room = await api.createRoom();
+    elements.createdRoomCode.textContent = room.code;
+    elements.createdRoom.hidden = false;
+    elements.roomEntryNotice.textContent = "새 방 코드가 생성되었습니다.";
+  } catch (error) {
+    elements.roomEntryNotice.textContent = error.message;
+  } finally {
+    elements.createRoom.disabled = false;
+  }
 });
 
 elements.copyRoomCode.addEventListener("click", async () => {
@@ -1354,7 +1358,7 @@ elements.copyRoomCode.addEventListener("click", async () => {
 
 elements.enterCreatedRoom.addEventListener("click", () => {
   const code = elements.createdRoomCode.textContent;
-  if (code) enterRoom(code);
+  if (code) void enterRoom(code);
 });
 
 elements.joinRoomForm.addEventListener("submit", (event) => {
@@ -1365,7 +1369,7 @@ elements.joinRoomForm.addEventListener("submit", (event) => {
     elements.roomCodeInput.focus();
     return;
   }
-  enterRoom(code);
+  void enterRoom(code);
 });
 
 elements.roomCodeInput.addEventListener("input", () => {
@@ -1377,6 +1381,7 @@ elements.roomCodeInput.addEventListener("input", () => {
 
 elements.leaveRoom.addEventListener("click", () => {
   activeRoomCode = "";
+  api.setRoomCode("");
   elements.receiptPayment.hidden = true;
   localStorage.removeItem("moasseum-active-room");
   window.location.hash = "";
@@ -1389,7 +1394,12 @@ activeRoomCode =
   (localStorage.getItem("moasseum-active-room") || "")
     .trim()
     .toUpperCase();
+api.setRoomCode(activeRoomCode);
 
-void refreshState().catch((error) => showNotice(error.message));
+if (activeRoomCode) {
+  void api.validateRoom(activeRoomCode)
+    .then(() => refreshState())
+    .catch((error) => showNotice(error.message));
+}
 window.addEventListener("hashchange", showFeaturePage);
 showFeaturePage();

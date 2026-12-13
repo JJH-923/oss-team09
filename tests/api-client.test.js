@@ -38,3 +38,20 @@ test("프론트 API: 영수증 추출 오류를 서버 메시지로 전달한다
     globalThis.fetch = originalFetch;
   }
 });
+
+test("프런트 API: 현재 방 코드를 데이터 요청 헤더에 포함한다", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestOptions;
+  globalThis.fetch = async (_url, options) => {
+    requestOptions = options;
+    return Response.json({ members: [] });
+  };
+  api.setRoomCode("ABC123");
+  try {
+    await api.getState();
+    assert.equal(requestOptions.headers["X-Room-Code"], "ABC123");
+  } finally {
+    api.setRoomCode("");
+    globalThis.fetch = originalFetch;
+  }
+});

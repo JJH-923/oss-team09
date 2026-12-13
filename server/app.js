@@ -57,7 +57,7 @@ function withExpiry(items, now) {
     });
 }
 
-export function createApp({ store, llm, now = () => new Date() }) {
+export function createApp({ store, rooms, llm, now = () => new Date() }) {
   const app = express();
   app.use(express.json({ limit: "100kb" }));
 
@@ -67,6 +67,36 @@ export function createApp({ store, llm, now = () => new Date() }) {
   app.get("/", (req, res) => res.sendFile("index.html", { root: ROOT }));
 
   const api = express.Router();
+
+  api.post("/rooms", async (req, res) => {
+    if (!rooms) throw new HttpError(503, "방 공유를 사용하려면 서버에 Firebase를 설정해 주세요.");
+    res.status(201).json(await rooms.createRoom());
+  });
+
+  api.get("/rooms/:code", async (req, res) => {
+    if (!rooms) throw new HttpError(503, "방 공유를 사용하려면 서버에 Firebase를 설정해 주세요.");
+    const code = req.params.code.toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code) || !(await rooms.hasRoom(code))) {
+      throw new HttpError(404, "방 코드를 찾을 수 없습니다.");
+    }
+    res.json({ code });
+  });
+
+  api.use(async (req, res, next) => {
+    if (!rooms) {
+      req.roomStore = store;
+      return next();
+    }
+    const code = req.get("X-Room-Code")?.toUpperCase();
+    if (!code || !/^[A-Z0-9]{6}$/.test(code)) {
+      throw new HttpError(400, "방 코드가 필요합니다. 방에 다시 입장해 주세요.");
+    }
+    req.roomStore = await rooms.loadStore(code);
+    if (!req.roomStore) throw new HttpError(404, "방 코드를 찾을 수 없습니다.");
+    next();
+  });
+
+  const getStore = (req) => req.roomStore;
 
   // 지원 이미지 파일 자체를 본문으로 받아 추출 결과를 사용자 확인용으로 반환
   api.post("/receipts/extract",
@@ -95,7 +125,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
 
   // 첫 화면을 그릴 때 한 번에 받는 전체 상태
   api.get("/state", (req, res) => {
-    const state = store.get();
+    const state = getStore(req).get();
     res.json({
       ...state,
       fridgeItems: withExpiry(state.fridgeItems, now()),
@@ -104,10 +134,10 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   // 멤버
-  api.get("/members", (req, res) => res.json(store.get().members));
+  api.get("/members", (req, res) => res.json(getStore(req).get().members));
   api.put("/members", async (req, res) => {
     const members = validateMembers(req.body?.members);
-    const state = await store.update((s) => {
+    const state = await getStore(req).update((s) => {
       if (s.expenses.length > 0) throw new HttpError(409, "지출 기록이 있으면 멤버를 바꿀 수 없습니다.");
       return { ...s, members };
     });
@@ -117,7 +147,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   // 사용자 카테고리
   api.post("/categories", async (req, res) => {
     const category = validateExpenseCategory(req.body?.category);
-    const state = await store.update((s) => {
+    const state = await getStore(req).update((s) => {
       if (s.categories.includes(category)) {
         throw new HttpError(409, "이미 등록된 카테고리입니다.");
       }
@@ -129,7 +159,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   // 카테고리 삭제. 지출에 쓰인 카테고리와 마지막 하나 남은 카테고리는 지울 수 없다.
   api.delete("/categories/:category", async (req, res) => {
     const category = req.params.category;
-    const state = await store.update((s) => {
+    const state = await getStore(req).update((s) => {
       if (!s.categories.includes(category)) {
         throw new HttpError(404, "카테고리를 찾을 수 없습니다.");
       }
@@ -145,11 +175,11 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   // 정산 지출
-  api.get("/expenses", (req, res) => res.json(store.get().expenses));
+  api.get("/expenses", (req, res) => res.json(getStore(req).get().expenses));
 
   api.post("/expenses", async (req, res) => {
     let created;
-    await store.update((s) => {
+    await getStore(req).update((s) => {
       const input = validateExpense(req.body, s.members, s.categories);
       const createdAt = now().toISOString();
       created = {
@@ -174,7 +204,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   api.delete("/expenses/:id", async (req, res) => {
-    await store.update((s) => {
+    await getStore(req).update((s) => {
       if (!s.expenses.some((e) => e.id === req.params.id)) throw new HttpError(404, "지출을 찾을 수 없습니다.");
       return {
         ...s,
@@ -187,18 +217,18 @@ export function createApp({ store, llm, now = () => new Date() }) {
 
   // 지출 전체 삭제. 냉장고 재고는 그대로 둔다.
   api.delete("/expenses", async (req, res) => {
-    await store.update((s) => ({ ...s, expenses: [], settledExpenseIds: [], completedTransfers: [] }));
+    await getStore(req).update((s) => ({ ...s, expenses: [], settledExpenseIds: [], completedTransfers: [] }));
     res.status(204).end();
   });
 
   // 정산
-  api.get("/settlement", (req, res) => res.json(getSettlement(store.get())));
+  api.get("/settlement", (req, res) => res.json(getSettlement(getStore(req).get())));
 
   // 송금 완료. 현재 정산 결과에 있는 송금과 정확히 일치해야 한다.
   api.post("/transfers", async (req, res) => {
     const transfer = validateTransfer(req.body);
     let completed;
-    const state = await store.update((s) => {
+    const state = await getStore(req).update((s) => {
       const pending = calculateMinimumTransfers(calculateBalances(s));
       const match = pending.some(
         (t) => t.from === transfer.from && t.to === transfer.to && t.amount === transfer.amount,
@@ -212,7 +242,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
 
   // 냉장고
   api.get("/fridge", (req, res) => {
-    res.json(withExpiry(store.get().fridgeItems, now()));
+    res.json(withExpiry(getStore(req).get().fridgeItems, now()));
   });
 
   // 장보기 없이 식품만 직접 등록. 하나({ name, ... })나 여러 개({ items: [...] }) 모두 받는다.
@@ -223,14 +253,14 @@ export function createApp({ store, llm, now = () => new Date() }) {
     const created = inputs.map((input) => ({
       id: randomUUID(),
       owner: "",
-      ...validateGroceryItem(input, store.get().members),
+      ...validateGroceryItem(input, getStore(req).get().members),
       purchasedAt,
       expenseId: "",
       status: "available",
     }));
     // 산 식품과 같은 이름은 다음 장보기 목록에서 지운다 (장보기 기록과 같은 규칙)
     const bought = new Set(created.map((item) => normalizeName(item.name)));
-    await store.update((s) => ({
+    await getStore(req).update((s) => ({
       ...s,
       fridgeItems: [...s.fridgeItems, ...created],
       shoppingList: s.shoppingList.filter((item) => !bought.has(normalizeName(item.name))),
@@ -248,7 +278,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
       throw new HttpError(400, "상태는 available, consumed, discarded 중 하나여야 합니다.");
     }
     let updated;
-    await store.update((s) => {
+    await getStore(req).update((s) => {
       const item = s.fridgeItems.find((i) => i.id === req.params.id);
       if (!item) throw new HttpError(404, "식품을 찾을 수 없습니다.");
       updated = { ...item };
@@ -267,7 +297,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   // 계산 규칙 5번: 사람별 냉장고 점유. 7일 지나 목록에서 숨긴 식품도 기록으로 함께 센다.
   // ?period=all(기본) | 1m(최근 30일) | 3m(최근 90일)
   api.get("/fridge/stats", (req, res) => {
-    const { members, fridgeItems } = store.get();
+    const { members, fridgeItems } = getStore(req).get();
     const period = typeof req.query.period === "string" ? req.query.period : "all";
     res.json(calculateFridgeStats(members, fridgeItems, { period, now: now() }));
   });
@@ -278,7 +308,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   api.post("/fridge/menu-suggestion", async (req, res) => {
     const today = todayInSeoul(now());
     const soonItems = selectExpiringIngredients(
-      store.get().fridgeItems,
+      getStore(req).get().fridgeItems,
       today,
     ).map((item) => item.name);
     if (soonItems.length === 0) return res.json({ items: [], suggestion: null, reason: "no-items" });
@@ -288,7 +318,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   // 다음 장보기 목록
-  api.get("/shopping-list", (req, res) => res.json(store.get().shoppingList));
+  api.get("/shopping-list", (req, res) => res.json(getStore(req).get().shoppingList));
 
   api.post("/shopping-list", async (req, res) => {
     const name = req.body?.name;
@@ -296,7 +326,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
       throw new HttpError(400, "품목 이름은 1~50자로 입력해 주세요.");
     }
     const created = { id: randomUUID(), name: name.trim() };
-    await store.update((s) => {
+    await getStore(req).update((s) => {
       if (s.shoppingList.some((i) => normalizeName(i.name) === normalizeName(name))) {
         throw new HttpError(409, "이미 장보기 목록에 있는 품목입니다.");
       }
@@ -306,7 +336,7 @@ export function createApp({ store, llm, now = () => new Date() }) {
   });
 
   api.delete("/shopping-list/:id", async (req, res) => {
-    await store.update((s) => {
+    await getStore(req).update((s) => {
       if (!s.shoppingList.some((i) => i.id === req.params.id)) throw new HttpError(404, "품목을 찾을 수 없습니다.");
       return { ...s, shoppingList: s.shoppingList.filter((i) => i.id !== req.params.id) };
     });
@@ -319,6 +349,9 @@ export function createApp({ store, llm, now = () => new Date() }) {
   // 에러는 모두 { error: 메시지 } 형태로 돌려준다
   app.use((error, req, res, next) => {
     if (error instanceof HttpError) return res.status(error.status).json({ error: error.message });
+    if (error.status === 502) {
+      return res.status(502).json({ error: "데이터베이스에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요." });
+    }
     if (error.type === "entity.too.large") {
       const message = req.path === "/api/receipts/extract"
         ? "영수증 이미지는 5MB 이하여야 합니다."
