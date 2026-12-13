@@ -1178,6 +1178,34 @@ a:focus-visible {
   font-weight: 600;
 }
 
+.monthly-spending-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 10px 11px;
+  border-radius: 8px;
+  background: var(--green-pale);
+}
+
+.monthly-spending-labels {
+  display: grid;
+  gap: 4px;
+}
+
+.monthly-spending-total {
+  color: var(--green-dark);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monthly-spending-comparison {
+  margin: 0;
+  color: #45554b;
+  font-size: 12px;
+}
+
 .monthly-category-rows {
   display: grid;
   gap: 7px;

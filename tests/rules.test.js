@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   calculateMonthlyCategoryTotals,
+  calculateMonthlySpendingSummary,
   calculateMinimumTransfers,
   calculateShares,
   getExpiryInfo,
@@ -49,6 +50,59 @@ test("월별 카테고리 합계: 한국 시간 기준으로 월을 나누고 �
 
 test("월별 카테고리 합계: 내역이 없으면 빈 목록을 반환한다", () => {
   assert.deepEqual(calculateMonthlyCategoryTotals([]), []);
+});
+
+test("월별 지출 요약: 카테고리 합계와 전월 대비 증가·감소·변동 없음을 계산한다", () => {
+  const summary = calculateMonthlySpendingSummary([
+    { createdAt: "2026-09-15T00:00:00Z", category: "식비", amount: 2000 },
+    { createdAt: "2026-06-15T00:00:00Z", category: "식비", amount: 1000 },
+    { createdAt: "2026-07-15T00:00:00Z", category: "식비", amount: 2000 },
+    { createdAt: "2026-07-16T00:00:00Z", category: "공과금", amount: 1000 },
+    { createdAt: "2026-08-15T00:00:00Z", category: "식비", amount: 2000 },
+  ]);
+
+  assert.deepEqual(
+    summary.map(({ month, total, changeFromPreviousMonth }) => [month, total, changeFromPreviousMonth]),
+    [
+      ["2026-09", 2000n, 0n],
+      ["2026-08", 2000n, -1000n],
+      ["2026-07", 3000n, 2000n],
+      ["2026-06", 1000n, null],
+    ],
+  );
+});
+
+test("월별 지출 요약: 전월이 비어 있으면 그보다 오래된 달과 비교하지 않는다", () => {
+  const [december] = calculateMonthlySpendingSummary([
+    { createdAt: "2026-10-15T00:00:00Z", category: "식비", amount: 1000 },
+    { createdAt: "2026-12-15T00:00:00Z", category: "식비", amount: 2000 },
+  ]);
+  assert.equal(december.month, "2026-12");
+  assert.equal(december.changeFromPreviousMonth, null);
+});
+
+test("월별 지출 요약: 한국 시간 기준 1월과 전년도 12월을 비교한다", () => {
+  const [january] = calculateMonthlySpendingSummary([
+    { createdAt: "2026-12-31T14:59:59Z", category: "식비", amount: 1000 },
+    { createdAt: "2026-12-31T15:00:00Z", category: "식비", amount: 2500 },
+  ]);
+  assert.equal(january.month, "2027-01");
+  assert.equal(january.changeFromPreviousMonth, 1500n);
+});
+
+test("월별 지출 요약: 기존 기타 지출은 카테고리 설정에 기타가 없어도 합산한다", () => {
+  const [summary] = calculateMonthlySpendingSummary([
+    { createdAt: "2026-12-15T00:00:00Z", amount: 1500 },
+  ], ["식비"]);
+  assert.equal(summary.total, 1500n);
+  assert.deepEqual(summary.categories, [
+    { category: "식비", amount: 0n },
+    { category: "기타", amount: 1500n },
+  ]);
+});
+
+test("월별 지출 요약: 내역이 없으면 빈 목록을 반환한다", () => {
+  assert.deepEqual(calculateMonthlySpendingSummary([]), []);
 });
 
 test("1인당 부담액: 나머지 원은 결제한 사람이 낸다", () => {

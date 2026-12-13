@@ -1,6 +1,6 @@
 import {
   DEFAULT_EXPENSE_CATEGORIES,
-  calculateMonthlyCategoryTotals,
+  calculateMonthlySpendingSummary,
   calculateShares,
   getExpiryInfo,
 } from "./Calcul.js";
@@ -523,7 +523,7 @@ function renderExpenses() {
 function renderMonthlyCategoryTotals() {
   elements.monthlyCategoryTotals.replaceChildren();
 
-  const monthlyTotals = calculateMonthlyCategoryTotals(expenses, expenseCategories);
+  const monthlyTotals = calculateMonthlySpendingSummary(expenses, expenseCategories);
 
   if (monthlyTotals.length === 0) {
     elements.monthlyCategoryTotals.append(
@@ -532,12 +532,29 @@ function renderMonthlyCategoryTotals() {
     return;
   }
 
-  monthlyTotals.forEach(({ month: monthKey, categories }) => {
+  monthlyTotals.forEach(({ month: monthKey, categories, total, changeFromPreviousMonth }) => {
     const month = createElement("article", "monthly-category-month");
     const [year, monthNumber] = monthKey.split("-");
     month.append(
       createElement("h3", "monthly-category-heading", `${year}년 ${Number(monthNumber)}월`),
     );
+
+    const summary = createElement("div", "monthly-spending-summary");
+    let comparison = "전월 기록 없음";
+    if (changeFromPreviousMonth === 0n) {
+      comparison = "전월과 동일";
+    } else if (changeFromPreviousMonth !== null) {
+      const increased = changeFromPreviousMonth > 0n;
+      const amount = increased ? changeFromPreviousMonth : -changeFromPreviousMonth;
+      comparison = `전월보다 ${formatWon(amount)} ${increased ? "증가" : "감소"}`;
+    }
+    const labels = createElement("div", "monthly-spending-labels");
+    labels.append(
+      createElement("span", "monthly-category-name", "총 지출"),
+      createElement("p", "monthly-spending-comparison", comparison),
+    );
+    summary.append(labels, createElement("strong", "monthly-spending-total", formatWon(total)));
+    month.append(summary);
 
     const rows = createElement("div", "monthly-category-rows");
     categories.forEach(({ category, amount }) => {

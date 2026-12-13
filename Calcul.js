@@ -62,7 +62,7 @@ export function calculateMonthlyCategoryTotals(
       : "기타";
     monthlyTotals.set(
       category,
-      monthlyTotals.get(category) + BigInt(expense.amount),
+      (monthlyTotals.get(category) ?? 0n) + BigInt(expense.amount),
     );
   });
 
@@ -70,11 +70,29 @@ export function calculateMonthlyCategoryTotals(
     .sort(([left], [right]) => right.localeCompare(left))
     .map(([month, monthlyTotals]) => ({
       month,
-      categories: categories.map((category) => ({
+      categories: Array.from(monthlyTotals, ([category, amount]) => ({
         category,
-        amount: monthlyTotals.get(category),
+        amount,
       })),
     }));
+}
+
+export function calculateMonthlySpendingSummary(expenses, categories) {
+  const monthlySpending = calculateMonthlyCategoryTotals(expenses, categories).map((entry) => ({
+    ...entry,
+    total: entry.categories.reduce((sum, { amount }) => sum + amount, 0n),
+  }));
+  const totalsByMonth = new Map(monthlySpending.map(({ month, total }) => [month, total]));
+
+  return monthlySpending.map((entry) => {
+    const [year, month] = entry.month.split("-").map(Number);
+    const previousMonth = month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+    const previousTotal = totalsByMonth.get(previousMonth);
+    return {
+      ...entry,
+      changeFromPreviousMonth: previousTotal === undefined ? null : entry.total - previousTotal,
+    };
+  });
 }
 
 //공동 비용 계산 규칙 함수
