@@ -67,6 +67,12 @@ for (const [reason, message] of [
   });
 }
 
+test("임박 식품이 없으면 서버가 돌려준 기준으로 안내", async () => {
+  const { result, requestMenu } = setup(async () => ({ reason: "no-items", expiryThresholdDays: 3 }));
+  await requestMenu();
+  assert.match(result.textContent, /오늘부터 3일 이내/);
+});
+
 test("잘못된 응답이나 빈 추천은 실패로 안내", async () => {
   for (const response of [null, {}, { reason: "unknown" }, { reason: "ok", suggestion: " " }]) {
     const { result, requestMenu } = setup(async () => response);

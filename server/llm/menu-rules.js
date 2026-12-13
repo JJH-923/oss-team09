@@ -1,3 +1,5 @@
+import { DEFAULT_EXPIRY_THRESHOLD_DAYS } from "../rules.js";
+
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 
 // YYYY-MM-DD 형식의 실제 날짜를 밀리초 값으로 변환합니다.
@@ -15,7 +17,7 @@ function parseDate(value) {
 }
 
 // LLM에 보낼 재료를 선택하는 함수
-export function selectExpiringIngredients(items, today, thresholdDays = 2) {
+export function selectExpiringIngredients(items, today, thresholdDays = DEFAULT_EXPIRY_THRESHOLD_DAYS) {
   if (!Array.isArray(items)) {
     throw new TypeError("식품 목록은 배열이어야 합니다.");
   }

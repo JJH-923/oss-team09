@@ -595,6 +595,7 @@ a:focus-visible {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
   gap: 18px;
+  padding-block-end: clamp(60px, 9vw, 108px);
 }
 
 .shopping-form-grid {
@@ -1587,10 +1588,93 @@ a:focus-visible {
   white-space: nowrap;
 }
 
-.fridge-card .section-description {
+.fridge-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
   margin-top: -6px;
   margin-bottom: 13px;
+}
+
+.fridge-summary-row .section-description {
+  margin: 0;
   font-size: 11px;
+}
+
+.fridge-threshold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #45554b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fridge-threshold .select-input {
+  width: auto;
+  min-height: 32px;
+  padding: 0 26px 0 8px;
+  background-position: right 8px center;
+  font-size: 12px;
+}
+
+.fridge-edit-dialog {
+  width: min(380px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.fridge-edit-dialog::backdrop {
+  background: rgb(28 51 40 / 36%);
+}
+
+.fridge-edit-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.fridge-edit-error {
+  margin: 8px 0 0;
+  color: #a34a3b;
+  font-size: 12px;
+}
+
+.fridge-edit-error:empty {
+  display: none;
+}
+
+.fridge-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.fridge-delete-request {
+  margin-right: auto;
+}
+
+.fridge-delete-message {
+  margin: 0;
+  color: #45554b;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.fridge-edit-actions .fridge-delete-button {
+  border-color: #ebd4cf;
+  background: #fdf0ed;
+  color: #a34a3b;
+}
+
+.fridge-edit-actions .fridge-delete-button:hover:not(:disabled) {
+  background: #f8e3de;
 }
 
 .menu-suggestion {
@@ -1720,11 +1804,13 @@ a:focus-visible {
   margin: 5px 0 0;
   color: #929c93;
   font-size: 10px;
+  overflow-wrap: anywhere;
 }
 
 .fridge-item-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
@@ -1733,6 +1819,7 @@ a:focus-visible {
 .expiry-badge {
   display: inline-flex;
   min-height: 22px;
+  flex: 0 0 auto;
   align-items: center;
   padding: 0 7px;
   border-radius: 12px;
@@ -1807,26 +1894,6 @@ a:focus-visible {
 }
 
 /* 사람별 냉장고 기록 (계산 규칙 5번) */
-.fridge-owner {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  color: #929c93;
-  font-size: 10px;
-}
-
-.fridge-owner-select {
-  min-height: 26px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-  font-size: 11px;
-}
-
 .fridge-stats-period {
   display: flex;
   align-items: center;

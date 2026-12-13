@@ -12,6 +12,8 @@ import {
 } from "./llm/receipt-rules.js";
 import { calculateFridgeStats } from "./fridge-stats.js";
 import {
+  DEFAULT_EXPIRY_THRESHOLD_DAYS,
+  EXPIRY_THRESHOLD_OPTIONS,
   calculateBalances,
   getExpiryStatus,
   isFridgeItemVisible,
@@ -43,11 +45,17 @@ function getSettlement(state) {
   };
 }
 
-function withExpiry(items, now) {
+function getRoomExpiryThreshold({ expiryThresholdDays }) {
+  return EXPIRY_THRESHOLD_OPTIONS.includes(expiryThresholdDays)
+    ? expiryThresholdDays
+    : DEFAULT_EXPIRY_THRESHOLD_DAYS;
+}
+
+function withExpiry(items, now, thresholdDays) {
   const today = todayInSeoul(now);
   return items
     .filter((item) => isFridgeItemVisible(item, now))
-    .map((item) => ({ ...item, expiry: getExpiryStatus(item.expirationDate, today) }))
+    .map((item) => ({ ...item, expiry: getExpiryStatus(item.expirationDate, today, thresholdDays) }))
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === "available" ? -1 : b.status === "available" ? 1 : 0;
       return (
@@ -126,9 +134,11 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
   // 첫 화면을 그릴 때 한 번에 받는 전체 상태
   api.get("/state", (req, res) => {
     const state = getStore(req).get();
+    const expiryThresholdDays = getRoomExpiryThreshold(state);
     res.json({
       ...state,
-      fridgeItems: withExpiry(state.fridgeItems, now()),
+      expiryThresholdDays,
+      fridgeItems: withExpiry(state.fridgeItems, now(), expiryThresholdDays),
       settlement: getSettlement(state),
     });
   });
@@ -242,7 +252,17 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
 
   // 냉장고
   api.get("/fridge", (req, res) => {
-    res.json(withExpiry(getStore(req).get().fridgeItems, now()));
+    const state = getStore(req).get();
+    res.json(withExpiry(state.fridgeItems, now(), getRoomExpiryThreshold(state)));
+  });
+
+  api.patch("/fridge/settings", async (req, res) => {
+    const { expiryThresholdDays } = req.body ?? {};
+    if (!EXPIRY_THRESHOLD_OPTIONS.includes(expiryThresholdDays)) {
+      throw new HttpError(400, "임박 기준은 1일, 2일, 3일, 5일 또는 7일 이내 중에서 선택해 주세요.");
+    }
+    await getStore(req).update((state) => ({ ...state, expiryThresholdDays }));
+    res.json({ expiryThresholdDays });
   });
 
   // 장보기 없이 식품만 직접 등록. 하나({ name, ... })나 여러 개({ items: [...] }) 모두 받는다.
@@ -268,11 +288,12 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
     res.status(201).json(Array.isArray(req.body?.items) ? created : created[0]);
   });
 
-  // 상태(status)나 주인(owner)을 바꾼다. 둘 중 하나만 보내도 된다.
+  // 변경할 식품 정보만 보내면 된다.
   api.patch("/fridge/:id", async (req, res) => {
-    const { status, owner } = req.body ?? {};
-    if (status === undefined && owner === undefined) {
-      throw new HttpError(400, "바꿀 상태나 주인을 보내 주세요.");
+    const { status, owner, name, expirationDate, storageType } = req.body ?? {};
+    const changesDetails = name !== undefined || expirationDate !== undefined || storageType !== undefined;
+    if (status === undefined && owner === undefined && !changesDetails) {
+      throw new HttpError(400, "바꿀 식품 정보를 보내 주세요.");
     }
     if (status !== undefined && !FRIDGE_STATUSES.includes(status)) {
       throw new HttpError(400, "상태는 available, consumed, discarded 중 하나여야 합니다.");
@@ -282,6 +303,13 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
       const item = s.fridgeItems.find((i) => i.id === req.params.id);
       if (!item) throw new HttpError(404, "식품을 찾을 수 없습니다.");
       updated = { ...item };
+      if (changesDetails) {
+        Object.assign(updated, validateGroceryItem({
+          name: name === undefined ? item.name : name,
+          expirationDate: expirationDate === undefined ? item.expirationDate : expirationDate,
+          storageType: storageType === undefined ? item.storageType : storageType,
+        }));
+      }
       if (owner !== undefined) updated.owner = validateOwner(owner, s.members);
       if (status !== undefined) {
         // 다 먹음·폐기로 바꾸면 바꾼 시각을 남기고, 보관 중으로 되돌리면(취소) 지운다
@@ -292,6 +320,17 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
       return { ...s, fridgeItems: s.fridgeItems.map((i) => (i.id === item.id ? updated : i)) };
     });
     res.json(updated);
+  });
+
+  api.delete("/fridge/:id", async (req, res) => {
+    await getStore(req).update((state) => {
+      const fridgeItems = state.fridgeItems.filter((item) => item.id !== req.params.id);
+      if (fridgeItems.length === state.fridgeItems.length) {
+        throw new HttpError(404, "식품을 찾을 수 없습니다.");
+      }
+      return { ...state, fridgeItems };
+    });
+    res.status(204).end();
   });
 
   // 계산 규칙 5번: 사람별 냉장고 점유. 7일 지나 목록에서 숨긴 식품도 기록으로 함께 센다.
@@ -307,11 +346,16 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
   // llm이 없거나 실패하면 200으로 suggestion: null을 줘서 나머지 기능은 그대로 동작한다.
   api.post("/fridge/menu-suggestion", async (req, res) => {
     const today = todayInSeoul(now());
+    const state = getStore(req).get();
+    const expiryThresholdDays = getRoomExpiryThreshold(state);
     const soonItems = selectExpiringIngredients(
-      getStore(req).get().fridgeItems,
+      state.fridgeItems,
       today,
+      expiryThresholdDays,
     ).map((item) => item.name);
-    if (soonItems.length === 0) return res.json({ items: [], suggestion: null, reason: "no-items" });
+    if (soonItems.length === 0) {
+      return res.json({ items: [], suggestion: null, reason: "no-items", expiryThresholdDays });
+    }
     if (!llm?.enabled) return res.json({ items: soonItems, suggestion: null, reason: "llm-disabled" });
     const suggestion = await llm.suggestMenu(soonItems);
     res.json({ items: soonItems, suggestion, reason: suggestion ? "ok" : "llm-failed" });

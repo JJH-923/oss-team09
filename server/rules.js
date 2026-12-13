@@ -47,8 +47,11 @@ export function todayInSeoul(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(now);
 }
 
-// 유통기한 판정: 지났으면 expired, 오늘~2일 이내면 soon, 그 이후면 fresh, 기한이 없으면 unknown.
-export function getExpiryStatus(expirationDate, today) {
+export const DEFAULT_EXPIRY_THRESHOLD_DAYS = 2;
+export const EXPIRY_THRESHOLD_OPTIONS = [1, 2, 3, 5, 7];
+
+// 유통기한 판정: 지났으면 expired, 임박 기준 이내면 soon, 그 이후면 fresh, 기한이 없으면 unknown.
+export function getExpiryStatus(expirationDate, today, thresholdDays = DEFAULT_EXPIRY_THRESHOLD_DAYS) {
   if (!expirationDate) return { status: "unknown", daysLeft: null };
   const toUtc = (s) => {
     const [y, m, d] = s.split("-").map(Number);
@@ -56,7 +59,7 @@ export function getExpiryStatus(expirationDate, today) {
   };
   const daysLeft = Math.round((toUtc(expirationDate) - toUtc(today)) / DAY_MS);
   if (daysLeft < 0) return { status: "expired", daysLeft };
-  if (daysLeft <= 2) return { status: "soon", daysLeft };
+  if (daysLeft <= thresholdDays) return { status: "soon", daysLeft };
   return { status: "fresh", daysLeft };
 }
 
