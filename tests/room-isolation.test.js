@@ -45,7 +45,11 @@ let server;
 let base;
 
 before(() => {
-  server = createApp({ rooms }).listen(0);
+  server = createApp({
+    rooms,
+    llm: { enabled: true, suggestMenu: async (items) => items.join(", ") },
+    now: () => new Date("2026-12-13T03:00:00Z"),
+  }).listen(0);
   base = `http://localhost:${server.address().port}/api`;
 });
 
@@ -89,4 +93,63 @@ test("방마다 데이터가 분리되고 동시 변경도 모두 저장된다",
 test("Firebase 모드의 데이터 API는 유효한 방 코드를 요구한다", async () => {
   assert.equal((await call("GET", "/state")).status, 400);
   assert.equal((await call("GET", "/state", { code: "ABC123" })).status, 404);
+});
+
+test("방별 임박 기준은 냉장고 상태와 메뉴 추천에 같이 적용된다", async () => {
+  const { body: { code } } = await call("POST", "/rooms");
+  const { body: { code: otherCode } } = await call("POST", "/rooms");
+  rows.get(code).state.expiryThresholdDays = 0;
+  await call("POST", "/fridge", {
+    code,
+    body: { items: [
+      { name: "토마토", expirationDate: "2026-12-16" },
+      { name: "달걀", expirationDate: "2026-12-18" },
+      { name: "지난 식품", expirationDate: "2026-12-12" },
+      { name: "기한 없는 식품" },
+    ] },
+  });
+  assert.equal((await call("GET", "/state", { code })).body.expiryThresholdDays, 2);
+  assert.equal((await call("POST", "/fridge/menu-suggestion", { code })).body.reason, "no-items");
+  assert.equal((await call("PATCH", "/fridge/settings", {
+    code, body: { expiryThresholdDays: 3 },
+  })).status, 200);
+  const { body: state } = await call("GET", "/state", { code });
+  assert.equal(state.expiryThresholdDays, 3);
+  const { body: list } = await call("GET", "/fridge", { code });
+  assert.deepEqual(list, state.fridgeItems);
+  assert.deepEqual(list.map(({ expiry }) => expiry.status), ["expired", "soon", "fresh", "unknown"]);
+  assert.deepEqual((await call("POST", "/fridge/menu-suggestion", { code })).body.items, ["토마토"]);
+  assert.equal((await call("GET", "/state", { code: otherCode })).body.expiryThresholdDays, 2);
+  assert.equal((await call("PATCH", "/fridge/settings", {
+    code, body: { expiryThresholdDays: -1 },
+  })).status, 400);
+  assert.equal((await call("PATCH", "/fridge/settings", {
+    code, body: { expiryThresholdDays: 0 },
+  })).status, 400);
+  assert.equal((await call("PATCH", "/fridge/settings", {
+    code, body: { expiryThresholdDays: 5 },
+  })).status, 200);
+  assert.deepEqual((await call("POST", "/fridge/menu-suggestion", { code })).body.items, ["토마토", "달걀"]);
+});
+
+test("등록한 식품을 현재 방에서 부분 수정하거나 삭제할 수 있다", async () => {
+  const { body: { code } } = await call("POST", "/rooms");
+  const { body: { code: otherCode } } = await call("POST", "/rooms");
+  const { body: item } = await call("POST", "/fridge", {
+    code, body: { name: "토마토", expirationDate: "2026-12-16", owner: "나" },
+  });
+  const path = `/fridge/${item.id}`;
+  assert.equal((await call("PATCH", path, { code: otherCode, body: { name: "방울토마토" } })).status, 404);
+  const edited = await call("PATCH", path, {
+    code, body: { name: "방울토마토", expirationDate: "", storageType: "room-temperature", owner: "" },
+  });
+  assert.equal(edited.status, 200);
+  assert.deepEqual(edited.body, {
+    ...item, name: "방울토마토", expirationDate: "", storageType: "room-temperature", owner: "",
+  });
+  assert.equal((await call("PATCH", path, { code, body: { name: "새 이름" } })).body.storageType, "room-temperature");
+  assert.equal((await call("PATCH", path, { code, body: { expirationDate: "2026-02-30" } })).status, 400);
+  assert.equal((await call("DELETE", path, { code: otherCode })).status, 404);
+  assert.equal((await call("DELETE", path, { code })).status, 204);
+  assert.deepEqual((await call("GET", "/fridge", { code })).body, []);
 });

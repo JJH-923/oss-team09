@@ -331,7 +331,19 @@
               </div>
               <span id="fridge-count" class="member-count"></span>
             </div>
-            <p id="fridge-summary" class="section-description"></p>
+            <div class="fridge-summary-row">
+              <p id="fridge-summary" class="section-description" aria-live="polite"></p>
+              <label class="fridge-threshold" for="fridge-expiry-threshold">
+                임박 기준
+                <select id="fridge-expiry-threshold" class="text-input select-input" disabled>
+                  <option value="1">1일 이내</option>
+                  <option value="2" selected>2일 이내</option>
+                  <option value="3">3일 이내</option>
+                  <option value="5">5일 이내</option>
+                  <option value="7">7일 이내</option>
+                </select>
+              </label>
+            </div>
             <div id="fridge-list" class="fridge-list"></div>
             <section class="menu-suggestion" aria-labelledby="menu-suggestion-title">
               <div class="menu-suggestion-heading">
@@ -405,13 +417,35 @@
         </div>
       </main>
     </div>
-    <script type="module">
-      import { bindMenuSuggestion } from "./menu-suggestion.js";
-
-      bindMenuSuggestion({
-        button: document.querySelector("#menu-suggestion-button"),
-        result: document.querySelector("#menu-suggestion-text"),
-      });
-    </script>
+    <dialog id="fridge-edit-dialog" class="fridge-edit-dialog" aria-labelledby="fridge-edit-title">
+      <h2 id="fridge-edit-title">식품 수정</h2>
+      <form id="fridge-edit-form">
+        <label class="field-label" for="fridge-edit-name">식품 이름</label>
+        <input id="fridge-edit-name" class="text-input" name="name" type="text" maxlength="50" required autofocus>
+        <label class="field-label" for="fridge-edit-expiration">소비기한 (선택)</label>
+        <input id="fridge-edit-expiration" class="text-input" name="expirationDate" type="date" max="9999-12-31">
+        <label class="field-label" for="fridge-edit-storage">보관 방식</label>
+        <select id="fridge-edit-storage" class="text-input select-input" name="storageType">
+          <option value="refrigerated">냉장 보관</option>
+          <option value="room-temperature">실온 보관</option>
+        </select>
+        <label class="field-label" for="fridge-edit-owner">주인</label>
+        <select id="fridge-edit-owner" class="text-input select-input" name="owner"></select>
+        <p id="fridge-edit-error" class="fridge-edit-error" role="alert"></p>
+        <div class="fridge-edit-actions">
+          <button id="fridge-delete-request" class="secondary-button fridge-delete-button fridge-delete-request" type="button">식품 삭제</button>
+          <button id="fridge-edit-cancel" class="secondary-button" type="button">취소</button>
+          <button id="fridge-edit-save" class="secondary-button" type="submit">저장</button>
+        </div>
+      </form>
+      <div id="fridge-delete-panel" hidden>
+        <p id="fridge-delete-message" class="fridge-delete-message"></p>
+        <p id="fridge-delete-error" class="fridge-edit-error" role="alert"></p>
+        <div class="fridge-edit-actions">
+          <button id="fridge-delete-cancel" class="secondary-button" type="button">취소</button>
+          <button id="fridge-delete-confirm" class="secondary-button fridge-delete-button" type="button">식품 삭제</button>
+        </div>
+      </div>
+    </dialog>
   </body>
 </html>

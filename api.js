@@ -60,8 +60,11 @@ export const api = {
   getFridge: () => request("GET", "/fridge"),
   addFridgeItem: (item) => request("POST", "/fridge", item),
   addFridgeItems: (items) => request("POST", "/fridge", { items }),
+  setFridgeExpiryThreshold: (expiryThresholdDays) =>
+    request("PATCH", "/fridge/settings", { expiryThresholdDays }),
+  updateFridgeItem: (id, item) => request("PATCH", `/fridge/${encodeURIComponent(id)}`, item),
+  deleteFridgeItem: (id) => request("DELETE", `/fridge/${encodeURIComponent(id)}`),
   setFridgeStatus: (id, status) => request("PATCH", `/fridge/${encodeURIComponent(id)}`, { status }),
-  setFridgeOwner: (id, owner) => request("PATCH", `/fridge/${encodeURIComponent(id)}`, { owner }),
   getFridgeStats: (period = "all") =>
     request("GET", `/fridge/stats?period=${encodeURIComponent(period)}`),
   getMenuSuggestion: () => request("POST", "/fridge/menu-suggestion"),

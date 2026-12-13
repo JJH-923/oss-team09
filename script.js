@@ -2,9 +2,9 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   calculateMonthlySpendingSummary,
   calculateShares,
-  getExpiryInfo,
 } from "./Calcul.js";
 import { api } from "./api.js";
+import { bindMenuSuggestion } from "./menu-suggestion.js";
 const wonFormatter = new Intl.NumberFormat("ko-KR");
 
 const elements = {
@@ -50,6 +50,21 @@ const elements = {
   monthlyCategoryTotals: document.querySelector("#monthly-category-totals"),
   fridgeCount: document.querySelector("#fridge-count"),
   fridgeSummary: document.querySelector("#fridge-summary"),
+  fridgeExpiryThreshold: document.querySelector("#fridge-expiry-threshold"),
+  fridgeEditDialog: document.querySelector("#fridge-edit-dialog"),
+  fridgeEditTitle: document.querySelector("#fridge-edit-title"),
+  fridgeEditForm: document.querySelector("#fridge-edit-form"),
+  fridgeEditError: document.querySelector("#fridge-edit-error"),
+  fridgeEditCancel: document.querySelector("#fridge-edit-cancel"),
+  fridgeEditSave: document.querySelector("#fridge-edit-save"),
+  fridgeDeleteRequest: document.querySelector("#fridge-delete-request"),
+  fridgeDeletePanel: document.querySelector("#fridge-delete-panel"),
+  fridgeDeleteMessage: document.querySelector("#fridge-delete-message"),
+  fridgeDeleteError: document.querySelector("#fridge-delete-error"),
+  fridgeDeleteCancel: document.querySelector("#fridge-delete-cancel"),
+  fridgeDeleteConfirm: document.querySelector("#fridge-delete-confirm"),
+  menuSuggestionButton: document.querySelector("#menu-suggestion-button"),
+  menuSuggestionText: document.querySelector("#menu-suggestion-text"),
   fridgeList: document.querySelector("#fridge-list"),
   shoppingForm: document.querySelector("#shopping-form"),
   shoppingItemName: document.querySelector("#shopping-item-name"),
@@ -80,6 +95,9 @@ let expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
 let expenses = [];
 let settledExpenseIds = [];
 let fridgeItems = [];
+let expiryThresholdDays = Number(elements.fridgeExpiryThreshold.value);
+let fridgeThresholdPending = false;
+let fridgeEditItem;
 let shoppingList = [];
 let settlement;
 let groceryDraftItems = [];
@@ -113,8 +131,16 @@ function showNotice(message) {
 }
 
 async function refreshState() {
-  if (!activeRoomCode) return;
+  const roomCode = activeRoomCode;
+  if (!roomCode) return;
   const state = await api.getState();
+  if (roomCode !== activeRoomCode) return;
+  const stats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
+  if (roomCode !== activeRoomCode) return;
+  if (expiryThresholdDays !== state.expiryThresholdDays) {
+    elements.menuSuggestionText.textContent = "";
+  }
+  expiryThresholdDays = state.expiryThresholdDays;
   members = state.members;
   expenseCategories = state.categories ?? [...DEFAULT_EXPENSE_CATEGORIES];
   expenses = state.expenses;
@@ -122,7 +148,7 @@ async function refreshState() {
   fridgeItems = state.fridgeItems;
   shoppingList = state.shoppingList;
   settlement = state.settlement;
-  fridgeStats = await api.getFridgeStats(elements.fridgeStatsPeriod.value);
+  fridgeStats = stats;
   render();
 }
 
@@ -659,20 +685,11 @@ function isShoppingItemListed(name) {
 
 function renderFridge() {
   elements.fridgeList.replaceChildren();
-  const availableItems = fridgeItems
-    .filter((item) => item.status === "available")
-    .sort((a, b) => {
-      const expiryDifference =
-        getExpiryInfo(a.expirationDate).sortOrder -
-        getExpiryInfo(b.expirationDate).sortOrder;
-      return expiryDifference || a.expirationDate.localeCompare(b.expirationDate);
-    });
-  const expiredCount = availableItems.filter(
-    (item) => getExpiryInfo(item.expirationDate).className === "expiry-expired",
-  ).length;
-  const soonCount = availableItems.filter(
-    (item) => getExpiryInfo(item.expirationDate).className === "expiry-soon",
-  ).length;
+  const availableItems = fridgeItems.filter((item) => item.status === "available");
+  const expiredCount = availableItems.filter((item) => item.expiry.status === "expired").length;
+  const soonCount = availableItems.filter((item) => item.expiry.status === "soon").length;
+  elements.fridgeExpiryThreshold.value = String(expiryThresholdDays);
+  elements.fridgeExpiryThreshold.disabled = fridgeThresholdPending;
   elements.fridgeCount.textContent = `${availableItems.length}개 보관 중`;
   elements.fridgeSummary.textContent =
     `${soonCount ? `임박 ${soonCount}개` : "임박 식품 없음"} · ${
@@ -690,11 +707,6 @@ function renderFridge() {
     return;
   }
 
-  const statusLabels = {
-    available: "보관 중",
-    consumed: "다 먹음",
-    discarded: "폐기",
-  };
   const sortedItems = [...availableItems, ...fridgeItems.filter((item) => item.status !== "available")];
   sortedItems.forEach((item) => {
     const row = createElement("article", "fridge-item");
@@ -714,31 +726,23 @@ function renderFridge() {
     const purchasedDate = Number.isNaN(purchasedAt.getTime())
       ? ""
       : purchasedAt.toLocaleDateString("ko-KR");
-    const expiryText = item.expirationDate
-      ? `기한 ${item.expirationDate}`
-      : "기한 미입력";
-    details.append(
-      createElement(
-        "p",
-        "fridge-item-meta",
-        `${purchasedDate ? `${purchasedDate} 구매 · ` : ""}${expiryText}`,
-      ),
-    );
-    // 주인은 등록한 뒤에도 바꿀 수 있다
-    const ownerLabel = createElement("label", "fridge-owner", "주인");
-    const ownerSelect = createElement("select", "fridge-owner-select");
-    ownerSelect.setAttribute("aria-label", `${item.name} 주인`);
-    fillOwnerOptions(ownerSelect, item.owner ?? "");
-    ownerSelect.addEventListener("change", () => {
-      void runApiAction(() => api.setFridgeOwner(item.id, ownerSelect.value));
-    });
-    ownerLabel.append(ownerSelect);
-    details.append(ownerLabel);
+    const metadata = [
+      purchasedDate ? `${purchasedDate} 구매` : "",
+      item.expirationDate ? `${item.expirationDate}까지` : "기한 미입력",
+      item.owner || "공용",
+    ].filter(Boolean).join(" · ");
+    details.append(createElement("p", "fridge-item-meta", metadata));
 
     const actions = createElement("div", "fridge-item-actions");
     if (item.status === "available") {
-      const expiry = getExpiryInfo(item.expirationDate);
-      actions.append(createElement("span", `expiry-badge ${expiry.className}`, expiry.label));
+      const { status, daysLeft } = item.expiry;
+      const expiryLabels = {
+        expired: "폐기 확인",
+        soon: daysLeft === 0 ? "오늘까지" : `${daysLeft}일 남음`,
+        fresh: "여유",
+        unknown: "기한 미입력",
+      };
+      nameLine.append(createElement("span", `expiry-badge expiry-${status}`, expiryLabels[status]));
 
       const consumeButton = createElement("button", "small-action-button", "다 먹음");
       consumeButton.type = "button";
@@ -754,11 +758,11 @@ function renderFridge() {
       });
       actions.append(discardButton);
     } else {
-      actions.append(
+      nameLine.append(
         createElement(
           "span",
           `expiry-badge ${item.status === "consumed" ? "expiry-consumed" : "expiry-discarded"}`,
-          `${statusLabels[item.status]}`,
+          item.status === "consumed" ? "다 먹음" : "폐기",
         ),
       );
       const cancelButton = createElement("button", "small-action-button", "취소");
@@ -781,9 +785,58 @@ function renderFridge() {
       actions.append(restockButton);
     }
 
+    const editButton = createElement("button", "small-action-button", "수정");
+    editButton.type = "button";
+    editButton.setAttribute("aria-label", `${item.name} 수정`);
+    editButton.addEventListener("click", () => openFridgeEditor(item));
+    actions.append(editButton);
     row.append(details, actions);
     elements.fridgeList.append(row);
   });
+}
+
+function showFridgeDeleteConfirmation(confirming) {
+  elements.fridgeEditTitle.textContent = confirming ? "식품 삭제" : "식품 수정";
+  elements.fridgeEditForm.hidden = confirming;
+  elements.fridgeDeletePanel.hidden = !confirming;
+  if (confirming) {
+    elements.fridgeEditDialog.setAttribute("aria-describedby", "fridge-delete-message");
+  } else {
+    elements.fridgeEditDialog.removeAttribute("aria-describedby");
+  }
+}
+
+function openFridgeEditor(item) {
+  const fields = elements.fridgeEditForm.elements;
+  fields.name.value = item.name;
+  fields.expirationDate.value = item.expirationDate ?? "";
+  fields.storageType.value = item.storageType ?? "refrigerated";
+  fillOwnerOptions(fields.owner, item.owner ?? "");
+  fridgeEditItem = { id: item.id, initial: Object.fromEntries(new FormData(elements.fridgeEditForm)) };
+  elements.fridgeEditError.textContent = "";
+  showFridgeDeleteConfirmation(false);
+  elements.fridgeEditDialog.showModal();
+}
+
+async function applyFridgeEdit(action, errorMessage) {
+  const edit = fridgeEditItem;
+  if (!edit || elements.fridgeEditSave.disabled) return;
+
+  const controls = [
+    elements.fridgeEditSave, elements.fridgeEditCancel, elements.fridgeDeleteRequest,
+    elements.fridgeDeleteConfirm, elements.fridgeDeleteCancel,
+  ];
+  errorMessage.textContent = "";
+  controls.forEach((button) => { button.disabled = true; });
+  try {
+    await action(edit.id);
+    if (fridgeEditItem === edit) elements.fridgeEditDialog.close();
+    await refreshState().catch((error) => showNotice(error.message));
+  } catch (error) {
+    if (fridgeEditItem === edit) errorMessage.textContent = error.message;
+  } finally {
+    controls.forEach((button) => { button.disabled = false; });
+  }
 }
 
 // 계산 규칙 5번: 사람별 냉장고 점유 (서버 GET /api/fridge/stats 결과를 보여준다)
@@ -1396,10 +1449,69 @@ elements.roomCodeInput.addEventListener("input", () => {
     .slice(0, 6);
 });
 
+elements.fridgeExpiryThreshold.addEventListener("change", async () => {
+  const select = elements.fridgeExpiryThreshold;
+  fridgeThresholdPending = true;
+  select.disabled = true;
+  try {
+    await runApiAction(() => api.setFridgeExpiryThreshold(Number(select.value)));
+  } finally {
+    fridgeThresholdPending = false;
+    select.value = String(expiryThresholdDays);
+    select.disabled = !activeRoomCode;
+  }
+});
+
+elements.fridgeEditCancel.addEventListener("click", () => elements.fridgeEditDialog.close());
+elements.fridgeDeleteRequest.addEventListener("click", () => {
+  elements.fridgeDeleteMessage.textContent =
+    `‘${fridgeEditItem.initial.name}’을(를) 삭제할까요? 냉장고와 사람별 기록에서 모두 지워져요.`;
+  elements.fridgeDeleteError.textContent = "";
+  showFridgeDeleteConfirmation(true);
+  elements.fridgeDeleteCancel.focus();
+});
+
+function cancelFridgeDeletion() {
+  showFridgeDeleteConfirmation(false);
+  elements.fridgeDeleteRequest.focus();
+}
+
+elements.fridgeDeleteCancel.addEventListener("click", cancelFridgeDeletion);
+elements.fridgeDeleteConfirm.addEventListener("click", () => {
+  void applyFridgeEdit(api.deleteFridgeItem, elements.fridgeDeleteError);
+});
+elements.fridgeEditDialog.addEventListener("cancel", (event) => {
+  if (elements.fridgeEditSave.disabled) {
+    event.preventDefault();
+  } else if (!elements.fridgeDeletePanel.hidden) {
+    event.preventDefault();
+    cancelFridgeDeletion();
+  }
+});
+
+elements.fridgeEditForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!fridgeEditItem || elements.fridgeEditSave.disabled) return;
+
+  const edit = fridgeEditItem;
+  const values = Object.fromEntries(new FormData(elements.fridgeEditForm));
+  values.name = values.name.trim();
+  const changes = Object.fromEntries(Object.entries(values).filter(([key, value]) => value !== edit.initial[key]));
+  if (Object.keys(changes).length === 0) {
+    elements.fridgeEditDialog.close();
+    return;
+  }
+  void applyFridgeEdit((id) => api.updateFridgeItem(id, changes), elements.fridgeEditError);
+});
+
 elements.leaveRoom.addEventListener("click", () => {
   activeRoomCode = "";
   api.setRoomCode("");
   elements.receiptPayment.hidden = true;
+  elements.fridgeExpiryThreshold.disabled = true;
+  elements.fridgeEditDialog.close();
+  fridgeEditItem = undefined;
+  elements.menuSuggestionText.textContent = "";
   localStorage.removeItem("moasseum-active-room");
   window.location.hash = "";
   elements.createdRoom.hidden = true;
@@ -1412,6 +1524,11 @@ activeRoomCode =
     .trim()
     .toUpperCase();
 api.setRoomCode(activeRoomCode);
+bindMenuSuggestion({
+  button: elements.menuSuggestionButton,
+  result: elements.menuSuggestionText,
+  getContext: () => `${activeRoomCode}:${expiryThresholdDays}`,
+});
 
 if (activeRoomCode) {
   void api.validateRoom(activeRoomCode)
