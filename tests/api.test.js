@@ -104,7 +104,7 @@ test("잘못된 입력은 400과 에러 메시지를 돌려준다", async () => 
   })).status, 400);
 });
 
-test("지출이 있으면 멤버를 바꿀 수 없다", async () => {
+test("지출 기록에 있는 사람은 빼거나 이름을 바꿀 수 없다", async () => {
   assert.equal((await call("PUT", "/members", { members: ["a", "b"] })).status, 409);
 });
 
