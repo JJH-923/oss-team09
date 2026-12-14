@@ -48,7 +48,7 @@ before(() => {
   server = createApp({
     rooms,
     llm: { enabled: true, suggestMenu: async (items) => items.join(", ") },
-    now: () => new Date("2026-12-13T03:00:00Z"),
+    now: () => new Date("2026-12-15T03:00:00Z"),
   }).listen(0);
   base = `http://localhost:${server.address().port}/api`;
 });
@@ -88,6 +88,39 @@ test("방마다 데이터가 분리되고 동시 변경도 모두 저장된다",
   const secondState = await call("GET", "/state", { code: secondRoom.body.code });
   assert.deepEqual(firstState.body.expenses.map((expense) => expense.title), ["첫 번째", "두 번째"]);
   assert.deepEqual(secondState.body.expenses, []);
+  assert.deepEqual(secondState.body.fridgeItems, []);
+});
+
+test("데모 방은 상호평가용 데이터를 따로 저장하고 두 임박 식품을 추천에 사용한다", async () => {
+  const firstRoom = await call("POST", "/rooms/demo");
+  const secondRoom = await call("POST", "/rooms/demo");
+  assert.equal(firstRoom.status, 201);
+  assert.equal(secondRoom.status, 201);
+  const firstCode = firstRoom.body.code;
+  const secondCode = secondRoom.body.code;
+  assert.notEqual(firstCode, secondCode);
+  assert.equal((await call("GET", `/rooms/${firstCode}`)).status, 200);
+
+  const { body: firstState } = await call("GET", "/state", { code: firstCode });
+  assert.deepEqual(firstState.members, ["도윤", "준석", "지훈"]);
+  assert.deepEqual(
+    firstState.expenses.map(({ category, amount, payer }) => [category, amount, payer]),
+    [["공과금", 39000, "도윤"], ["장보기", 51000, "준석"], ["월세", 420000, "지훈"]],
+  );
+  assert.deepEqual(
+    firstState.fridgeItems.map(({ name, expirationDate, expiry, owner, storageType }) =>
+      [name, expirationDate, expiry.status, expiry.daysLeft, owner, storageType]),
+    [
+      ["토마토", "2026-12-16", "soon", 1, "", "refrigerated"],
+      ["달걀", "2026-12-17", "soon", 2, "", "refrigerated"],
+      ["플레인 요거트", "2026-12-22", "fresh", 7, "도윤", "refrigerated"],
+      ["스파게티 면", "2027-01-14", "fresh", 30, "준석", "room-temperature"],
+    ],
+  );
+  assert.equal((await call("DELETE", "/fridge/demo-tomato", { code: firstCode })).status, 204);
+  assert.deepEqual((await call("POST", "/fridge/menu-suggestion", { code: firstCode })).body.items, ["달걀"]);
+  assert.deepEqual((await call("GET", "/state", { code: secondCode })).body, firstState);
+  assert.deepEqual((await call("POST", "/fridge/menu-suggestion", { code: secondCode })).body.items, ["토마토", "달걀"]);
 });
 
 test("Firebase 모드의 데이터 API는 유효한 방 코드를 요구한다", async () => {
@@ -102,9 +135,9 @@ test("방별 임박 기준은 냉장고 상태와 메뉴 추천에 같이 적용
   await call("POST", "/fridge", {
     code,
     body: { items: [
-      { name: "토마토", expirationDate: "2026-12-16" },
-      { name: "달걀", expirationDate: "2026-12-18" },
-      { name: "지난 식품", expirationDate: "2026-12-12" },
+      { name: "토마토", expirationDate: "2026-12-18" },
+      { name: "달걀", expirationDate: "2026-12-20" },
+      { name: "지난 식품", expirationDate: "2026-12-14" },
       { name: "기한 없는 식품" },
     ] },
   });

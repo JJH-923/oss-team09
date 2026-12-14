@@ -137,7 +137,8 @@ a:focus-visible {
 }
 
 .room-entry-panel {
-  padding: 28px;
+  --room-panel-padding: 28px;
+  padding: var(--room-panel-padding);
   border: 1px solid rgb(41 70 50 / 8%);
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.94);
@@ -271,51 +272,40 @@ a:focus-visible {
   font-size: 11px;
 }
 
+.room-entry-notice:empty {
+  min-height: 0;
+  margin: 0;
+}
+
 .demo-room-guide {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid #dce7de;
-  border-radius: 12px;
-  background: #f7faf7;
-  color: #617064;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: var(--room-panel-padding);
   font-size: 12px;
 }
 
-.demo-room-copy {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+#start-demo-room {
+  width: 132px;
+  min-height: 47px;
+  font-size: 14px;
 }
 
-.demo-room-code {
-  border: 0;
-  padding: 2px 4px;
-  background: transparent;
-  color: var(--green);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-}
-
-.demo-room-code:hover {
-  text-decoration: underline;
+#start-demo-room:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .demo-receipt-download {
-  flex: 0 0 auto;
   color: var(--green);
   font-weight: 700;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .demo-receipt-download:hover {
-  text-decoration: underline;
+  color: var(--green-dark);
 }
 
 .feature-menu {
@@ -2059,7 +2049,7 @@ a:focus-visible {
   }
 
   .room-entry-panel {
-    padding: 20px;
+    --room-panel-padding: 20px;
   }
 
   .feature-menu {
@@ -2169,11 +2159,6 @@ a:focus-visible {
 
   .join-room-row .primary-button {
     width: 100%;
-  }
-
-  .demo-room-guide {
-    align-items: flex-start;
-    flex-direction: column;
   }
 
   .menu-suggestion-heading {

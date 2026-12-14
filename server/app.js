@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { calculateMinimumTransfers } from "../Calcul.js";
+import { createDemoState } from "./demo-seed.js";
 import { selectExpiringIngredients } from "./llm/menu-rules.js";
 import {
   MAX_RECEIPT_BYTES,
@@ -84,6 +85,11 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
   api.post("/rooms", async (req, res) => {
     if (!rooms) throw new HttpError(503, "방 공유를 사용하려면 서버에 Firebase를 설정해 주세요.");
     res.status(201).json(await rooms.createRoom());
+  });
+
+  api.post("/rooms/demo", async (req, res) => {
+    if (!rooms) throw new HttpError(503, "데모 방을 사용하려면 서버에 Firebase를 설정해 주세요.");
+    res.status(201).json(await rooms.createRoom(createDemoState()));
   });
 
   api.get("/rooms/:code", async (req, res) => {

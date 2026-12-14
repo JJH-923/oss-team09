@@ -8,7 +8,7 @@ export function createFirebaseRoomStore({ db }) {
   const rooms = db.collection("rooms");
 
   return {
-    async createRoom() {
+    async createRoom(initialState = createDefaultState()) {
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const code = Array.from({ length: 6 }, () =>
           ROOM_CODE_CHARACTERS[randomInt(ROOM_CODE_CHARACTERS.length)],
@@ -18,7 +18,7 @@ export function createFirebaseRoomStore({ db }) {
           const snapshot = await transaction.get(reference);
           if (snapshot.exists) return false;
           transaction.create(reference, {
-            state: createDefaultState(),
+            state: initialState,
             version: 0,
             createdAt: new Date().toISOString(),
           });

@@ -85,7 +85,8 @@ const elements = {
   joinRoomForm: document.querySelector("#join-room-form"),
   roomCodeInput: document.querySelector("#room-code-input"),
   roomEntryNotice: document.querySelector("#room-entry-notice"),
-  demoRoomCode: document.querySelector("#demo-room-code"),
+  startDemoRoom: document.querySelector("#start-demo-room"),
+  demoRoomNotice: document.querySelector("#demo-room-notice"),
   topbarRoom: document.querySelector("#topbar-room"),
   activeRoomCode: document.querySelector("#active-room-code"),
   leaveRoom: document.querySelector("#leave-room"),
@@ -936,19 +937,27 @@ function render() {
   renderShoppingList();
 }
 
-async function enterRoom(code) {
+async function enterRoom(code, notice = elements.roomEntryNotice) {
+  let enteringCode;
   try {
     const room = await api.validateRoom(code.toUpperCase());
-    activeRoomCode = room.code;
-    api.setRoomCode(activeRoomCode);
-    localStorage.setItem("moasseum-active-room", activeRoomCode);
+    enteringCode = room.code;
+    activeRoomCode = enteringCode;
+    api.setRoomCode(enteringCode);
+    await refreshState();
+    if (activeRoomCode !== enteringCode) return;
+    localStorage.setItem("moasseum-active-room", enteringCode);
     window.location.hash = "";
     elements.roomEntryNotice.textContent = "";
+    elements.demoRoomNotice.textContent = "";
     showFeaturePage();
-    await refreshState();
     showNotice("");
   } catch (error) {
-    elements.roomEntryNotice.textContent = error.message;
+    if (enteringCode && activeRoomCode === enteringCode) {
+      activeRoomCode = "";
+      api.setRoomCode("");
+    }
+    notice.textContent = error.message;
   }
 }
 
@@ -1467,9 +1476,19 @@ elements.roomCodeInput.addEventListener("input", () => {
     .slice(0, 6);
 });
 
-elements.demoRoomCode.addEventListener("click", () => {
-  elements.roomCodeInput.value = elements.demoRoomCode.textContent;
-  elements.roomCodeInput.focus();
+elements.startDemoRoom.addEventListener("click", async () => {
+  const button = elements.startDemoRoom;
+  if (button.disabled) return;
+  button.disabled = true;
+  elements.demoRoomNotice.textContent = "데모 방을 준비하고 있어요.";
+  try {
+    const room = await api.createDemoRoom();
+    if (!activeRoomCode) await enterRoom(room.code, elements.demoRoomNotice);
+  } catch {
+    elements.demoRoomNotice.textContent = "데모 방을 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
+  } finally {
+    button.disabled = false;
+  }
 });
 
 elements.fridgeExpiryThreshold.addEventListener("change", async () => {
@@ -1539,6 +1558,7 @@ elements.leaveRoom.addEventListener("click", () => {
   window.location.hash = "";
   elements.createdRoom.hidden = true;
   elements.joinRoomForm.reset();
+  elements.demoRoomNotice.textContent = "";
   showFeaturePage();
 });
 
