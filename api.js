@@ -26,6 +26,7 @@ export const api = {
     activeRoomCode = code;
   },
   createRoom: () => request("POST", "/rooms"),
+  createDemoRoom: () => request("POST", "/rooms/demo"),
   validateRoom: (code) => request("GET", `/rooms/${encodeURIComponent(code)}`),
   getState: () => request("GET", "/state"),
   extractReceipt: async (file) => {
