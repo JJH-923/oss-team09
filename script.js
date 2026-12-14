@@ -85,6 +85,7 @@ const elements = {
   joinRoomForm: document.querySelector("#join-room-form"),
   roomCodeInput: document.querySelector("#room-code-input"),
   roomEntryNotice: document.querySelector("#room-entry-notice"),
+  demoRoomCode: document.querySelector("#demo-room-code"),
   topbarRoom: document.querySelector("#topbar-room"),
   activeRoomCode: document.querySelector("#active-room-code"),
   leaveRoom: document.querySelector("#leave-room"),
@@ -1464,6 +1465,11 @@ elements.roomCodeInput.addEventListener("input", () => {
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 6);
+});
+
+elements.demoRoomCode.addEventListener("click", () => {
+  elements.roomCodeInput.value = elements.demoRoomCode.textContent;
+  elements.roomCodeInput.focus();
 });
 
 elements.fridgeExpiryThreshold.addEventListener("change", async () => {

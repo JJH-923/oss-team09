@@ -271,6 +271,53 @@ a:focus-visible {
   font-size: 11px;
 }
 
+.demo-room-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #dce7de;
+  border-radius: 12px;
+  background: #f7faf7;
+  color: #617064;
+  font-size: 12px;
+}
+
+.demo-room-copy {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.demo-room-code {
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.demo-room-code:hover {
+  text-decoration: underline;
+}
+
+.demo-receipt-download {
+  flex: 0 0 auto;
+  color: var(--green);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.demo-receipt-download:hover {
+  text-decoration: underline;
+}
+
 .feature-menu {
   min-height: calc(100vh - 82px);
   display: grid;
@@ -2122,6 +2169,11 @@ a:focus-visible {
 
   .join-room-row .primary-button {
     width: 100%;
+  }
+
+  .demo-room-guide {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .menu-suggestion-heading {

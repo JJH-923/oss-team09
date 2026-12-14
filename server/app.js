@@ -34,6 +34,7 @@ import {
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // 화면 파일만 공개한다. 저장소 전체를 static으로 열면 data/나 .env가 노출된다.
 const PUBLIC_FILES = ["index.html", "style.css", "script.js", "Calcul.js", "api.js", "menu-suggestion.js"];
+const DEMO_RECEIPT_FILE = "demo-receipt.jpeg";
 const FRIDGE_STATUSES = ["available", "consumed", "discarded"];
 const EXPIRY_ORDER = { expired: 0, soon: 1, fresh: 2, unknown: 3 };
 
@@ -73,6 +74,9 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
   for (const file of PUBLIC_FILES) {
     app.get(`/${file}`, (req, res) => res.sendFile(file, { root: ROOT }));
   }
+  app.get(`/${DEMO_RECEIPT_FILE}`, (req, res) => {
+    res.download(fileURLToPath(new URL(`../${DEMO_RECEIPT_FILE}`, import.meta.url)));
+  });
   app.get("/", (req, res) => res.sendFile("index.html", { root: ROOT }));
 
   const api = express.Router();
