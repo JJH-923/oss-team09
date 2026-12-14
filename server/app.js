@@ -16,6 +16,7 @@ import {
   EXPIRY_THRESHOLD_OPTIONS,
   calculateBalances,
   getExpiryStatus,
+  getMembersInRecords,
   isFridgeItemVisible,
   normalizeName,
   todayInSeoul,
@@ -148,7 +149,11 @@ export function createApp({ store, rooms, llm, now = () => new Date() }) {
   api.put("/members", async (req, res) => {
     const members = validateMembers(req.body?.members);
     const state = await getStore(req).update((s) => {
-      if (s.expenses.length > 0) throw new HttpError(409, "지출 기록이 있으면 멤버를 바꿀 수 없습니다.");
+      // 기록에 있는 사람은 그대로 두고, 새 사람 추가나 기록에 없는 사람 수정은 허용한다
+      const missing = [...getMembersInRecords(s)].filter((name) => !members.includes(name));
+      if (missing.length > 0) {
+        throw new HttpError(409, `${missing.join(", ")}님은 지출이나 송금 기록이 있어서 빼거나 이름을 바꿀 수 없습니다.`);
+      }
       return { ...s, members };
     });
     res.json(state.members);

@@ -147,7 +147,7 @@ npm test               # 계산 규칙, API, LLM 클라이언트와 화면 동�
 | POST | /api/rooms | 빈 방을 만들고 공유할 6자리 코드 반환 |
 | GET | /api/rooms/:code | 방 코드 확인 |
 | GET | /api/state | 첫 화면용 방 전체 상태 (정산 결과, 유통기한 판정 포함, `X-Room-Code` 헤더 필요) |
-| GET, PUT | /api/members | 멤버 조회, 변경 (2~4명, 지출이 있으면 변경 불가) |
+| GET, PUT | /api/members | 멤버 조회, 변경 (2~4명). 지출이 있어도 새 사람은 추가할 수 있고, 지출이나 송금 기록에 있는 사람은 빼거나 이름을 바꿀 수 없음 |
 | POST | /api/categories | 공동 지출 카테고리 추가 |
 | DELETE | /api/categories/:category | 카테고리 삭제 (지출에 쓰인 카테고리와 마지막 하나는 지울 수 없음) |
 | GET, POST | /api/expenses | 정산 지출 조회, 등록 |

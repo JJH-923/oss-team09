@@ -77,3 +77,17 @@ export function isFridgeItemVisible(item, now = new Date()) {
   if (Number.isNaN(changedAt)) return true;
   return now.getTime() - changedAt < FRIDGE_RETENTION_MS;
 }
+
+// 지출이나 완료한 송금 기록에 이름이 남아 있는 사람. 이 사람들은 빼거나 이름을 바꾸면 정산이 꼬인다.
+export function getMembersInRecords({ expenses = [], completedTransfers = [] }) {
+  const names = new Set();
+  for (const expense of expenses) {
+    names.add(expense.payer);
+    for (const name of expense.participants ?? []) names.add(name);
+  }
+  for (const transfer of completedTransfers) {
+    names.add(transfer.from);
+    names.add(transfer.to);
+  }
+  return names;
+}

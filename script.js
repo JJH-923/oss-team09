@@ -202,11 +202,26 @@ function getRosterError(roster = members) {
   return "";
 }
 
+// 지출이나 완료한 송금에 이름이 있는 사람 (서버의 getMembersInRecords와 같은 규칙)
+function getMembersInRecords() {
+  const names = new Set();
+  expenses.forEach((expense) => {
+    names.add(expense.payer);
+    (expense.participants ?? []).forEach((name) => names.add(name));
+  });
+  (settlement?.completedTransfers ?? []).forEach(({ from, to }) => {
+    names.add(from);
+    names.add(to);
+  });
+  return names;
+}
+
 function renderMemberEditor() {
-  const locked = expenses.length > 0;
+  // 기록에 있는 사람만 잠그고, 지출이 있어도 새 사람은 추가할 수 있다
+  const lockedNames = getMembersInRecords();
   elements.memberList.replaceChildren();
   elements.memberCount.textContent = `${members.length}명`;
-  elements.addMember.disabled = locked || members.length >= 4;
+  elements.addMember.disabled = members.length >= 4;
 
   members.forEach((name, index) => {
     const row = createElement("div", "member-edit-row");
@@ -215,7 +230,9 @@ function renderMemberEditor() {
     input.maxLength = 30;
     input.value = name;
     input.setAttribute("aria-label", `${index + 1}번째 사람 이름`);
+    const locked = lockedNames.has(name);
     input.disabled = locked;
+    if (locked) input.title = "지출이나 송금 기록이 있어서 바꿀 수 없어요";
     row.append(input);
 
     const removeButton = createElement("button", "icon-button", "×");
@@ -1102,7 +1119,7 @@ elements.memberList.addEventListener("change", () => {
 });
 
 elements.addMember.addEventListener("click", () => {
-  if (members.length >= 4 || expenses.length > 0) {
+  if (members.length >= 4) {
     return;
   }
 
